@@ -1,0 +1,11 @@
+mcp[cli]
+fastapi
+uvicorn
+pydantic
+python-dotenv
+smolagents[mcp,openai]>=1.20.0
+httpx
+pandas
+numpy
+polars
+ddgs

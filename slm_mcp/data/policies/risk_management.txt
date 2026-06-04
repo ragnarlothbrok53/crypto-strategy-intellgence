@@ -1,0 +1,5 @@
+# Trading Policy: Risk Management 101
+- Maximum risk per trade must not exceed 2% of the total equity.
+- Every position MUST have a hard stop-loss (SL) determined by market volatility (e.g., 2 * ATR).
+- Diversification: No more than 3 active positions on highly correlated assets (e.g., BTC and ETH).
+- Trading is suspended if the drawdown (DD) exceeds 15% in a single month.

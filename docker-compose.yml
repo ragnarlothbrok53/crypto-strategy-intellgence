@@ -1,0 +1,152 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: columbus
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d columbus"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ./backend:/app
+      - /app/.venv
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - CHROMA_DB_DIR=/app/chroma_db
+      - DATABASE_URL=postgresql+psycopg://postgres:password@db:5432/columbus
+      # This points to the hostname 'llm', which is an alias for the running profile
+      - BASETEN_BASE_URL=http://llm:23333/v1
+      - BASETEN_API_KEY=local-dev-key
+      - DEEPSEEK_MODEL_NAME=qwen2.5:3b
+    env_file:
+      - ./backend/.env
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 180s
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # RECOMMENDATION: Use Llama (Ollama) because it's only ~200MB downoad.
+  llm-llama:
+    profiles: ["llama"]
+    image: ollama/ollama:latest
+    environment:
+      - OLLAMA_HOST=0.0.0.0:23333
+    ports:
+      - "23333:23333"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      default:
+        aliases:
+          - llm
+    entrypoint: ["/bin/sh", "-c"]
+    command: 
+      - |
+        ollama serve &
+        sleep 5
+        ollama pull qwen2.5:3b
+        wait
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:23333/api/tags"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  # ONLY USE IF 5GB DOWNLOAD IS NOT AN ISSUE
+  llm-lmdeploy:
+    profiles: ["lmdeploy"]
+    image: openmmlab/lmdeploy:latest
+    command: lmdeploy serve api_server Qwen/Qwen2.5-0.5B-Instruct-AWQ --model-name qwen2.5:0.5b --server-port 23333 --cache-max-entry-count 0.2
+    ports:
+      - "23333:23333"
+    volumes:
+      - huggingface_cache:/root/.cache/huggingface
+    networks:
+      default:
+        aliases:
+          - llm
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:23333/v1/models"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    env_file:
+      - ./frontend/.env.local
+    depends_on:
+      backend:
+         condition: service_healthy
+
+  mcp-server:
+    build:
+      context: ./slm_mcp
+      dockerfile: Dockerfile
+    environment:
+      - PYTHONUNBUFFERED=1
+      - UVICORN_HOST=0.0.0.0
+      - UVICORN_PORT=8000
+    volumes:
+      - ./slm_mcp:/app
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  slm-agent:
+    build:
+      context: ./slm_agent
+      dockerfile: Dockerfile
+    ports:
+      - "5001:5001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - BASETEN_BASE_URL=http://llm:23333/v1
+      - DEEPSEEK_MODEL_NAME=qwen2.5:3b
+    volumes:
+      - ./slm_agent:/app
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - mcp-server
+      - backend
+
+volumes:
+  postgres_data:
+  ollama_data:
+  huggingface_cache:

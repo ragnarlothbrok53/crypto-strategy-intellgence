@@ -1,0 +1,15 @@
+mcp[cli]
+fastapi
+uvicorn
+pydantic
+polars
+numpy
+ccxt
+feedparser
+vaderSentiment
+duckduckgo_search
+sqlalchemy
+sqlmodel
+psycopg2-binary
+python-dotenv
+chromadb

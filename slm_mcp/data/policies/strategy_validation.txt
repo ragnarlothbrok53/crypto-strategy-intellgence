@@ -1,0 +1,7 @@
+# Trading Policy: Strategy Validation Framework
+- A strategy is considered 'Production-Ready' ONLY if it:
+    1. Backtests for at least 100 periods on the targeting timeframe.
+    2. Maintains a Sharpe Ratio greater than 1.5.
+    3. Has a Win Rate above 55% for trend-following or 65% for mean-reversion.
+- All strategies must be designed to generate logic in Python that is compatible with the backtesting engine at 'backend:8000'.
+- Re-optimization: Strategies that show steady decay for 10 straight periods must be re-validated.
